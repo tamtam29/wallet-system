@@ -1,0 +1,1 @@
+require_relative 'latest_stock_price/latest_stock_price'
