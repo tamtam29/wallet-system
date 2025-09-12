@@ -6,13 +6,26 @@ module Api
 
       # GET /api/v1/transactions
       def index
+        page = params[:page]&.to_i || 1
+        per_page = params[:per_page]&.to_i || 10
+        per_page = [per_page, 100].min # Cap at 100 per page
+        
         transactions = user_transactions
         transactions = filter_by_type(transactions) if params[:type].present?
         transactions = filter_by_wallet(transactions) if params[:wallet_id].present?
         
+        paginated_transactions = transactions.order(created_at: :desc).page(page).per(per_page)
+        
         render json: {
-          transactions: transactions.order(created_at: :desc),
-          total_count: transactions.count
+          data: paginated_transactions,
+          meta: {
+            current_page: paginated_transactions.current_page,
+            per_page: paginated_transactions.limit_value,
+            total_pages: paginated_transactions.total_pages,
+            total_count: paginated_transactions.total_count,
+            next_page: paginated_transactions.next_page,
+            prev_page: paginated_transactions.prev_page
+          }
         }
       end
 
@@ -97,6 +110,7 @@ module Api
           type: transaction_type(transaction),
           source_wallet: wallet_info(transaction.source_wallet),
           target_wallet: wallet_info(transaction.target_wallet),
+          user: user_info(transaction),
           created_at: transaction.created_at
         }
       end
@@ -127,6 +141,65 @@ module Api
           wallet.walletable.name
         else
           'Unknown'
+        end
+      end
+
+      def user_info(transaction)
+        case transaction_type(transaction)
+        when 'credit'
+          wallet_owner_user_info(transaction.target_wallet)
+        when 'debit'
+          wallet_owner_user_info(transaction.source_wallet)
+        when 'transfer'
+          {
+            source_user: wallet_owner_user_info(transaction.source_wallet),
+            target_user: wallet_owner_user_info(transaction.target_wallet)
+          }
+        else
+          nil
+        end
+      end
+
+      def wallet_owner_user_info(wallet)
+        return nil unless wallet
+
+        case wallet.walletable_type
+        when 'User'
+          user = wallet.walletable
+          {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            type: 'User'
+          }
+        when 'Team'
+          team = wallet.walletable
+          {
+            id: team.user.id,
+            name: team.user.name,
+            email: team.user.email,
+            type: 'User',
+            via: {
+              type: 'Team',
+              id: team.id,
+              name: team.name
+            }
+          }
+        when 'Stock'
+          stock = wallet.walletable
+          {
+            id: stock.user.id,
+            name: stock.user.name,
+            email: stock.user.email,
+            type: 'User',
+            via: {
+              type: 'Stock',
+              id: stock.id,
+              name: stock.name
+            }
+          }
+        else
+          nil
         end
       end
     end

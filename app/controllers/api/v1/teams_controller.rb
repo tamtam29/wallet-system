@@ -5,8 +5,23 @@ module Api
       before_action :set_team, only: [:show, :update, :destroy]
 
       def index
-        teams = current_user.teams
-        render json: teams
+        page = params[:page]&.to_i || 1
+        per_page = params[:per_page]&.to_i || 10
+        per_page = [per_page, 100].min # Cap at 100 per page
+        
+        teams = current_user.teams.page(page).per(per_page)
+        
+        render json: {
+          data: teams,
+          meta: {
+            current_page: teams.current_page,
+            per_page: teams.limit_value,
+            total_pages: teams.total_pages,
+            total_count: teams.total_count,
+            next_page: teams.next_page,
+            prev_page: teams.prev_page
+          }
+        }
       end
 
       def show

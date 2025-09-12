@@ -21,10 +21,21 @@ class Api::V1::TeamsControllerTest < ActionDispatch::IntegrationTest
     
     assert_response :success
     json = JSON.parse(response.body)
-    assert_equal 2, json.length
+    
+    # Should return paginated response with data and meta
+    assert json.has_key?('data')
+    assert json.has_key?('meta')
+    assert_equal 2, json['data'].length
+    
+    # Verify pagination meta information
+    meta = json['meta']
+    assert meta.has_key?('current_page')
+    assert meta.has_key?('per_page')
+    assert meta.has_key?('total_pages')
+    assert meta.has_key?('total_count')
     
     # Verify the teams belong to the current user
-    team_names = json.map { |team| team['name'] }
+    team_names = json['data'].map { |team| team['name'] }
     assert_includes team_names, 'Team Alpha'
     assert_includes team_names, 'Team Beta'
     assert_not_includes team_names, 'Other Team'
@@ -169,5 +180,33 @@ class Api::V1::TeamsControllerTest < ActionDispatch::IntegrationTest
       headers: { 'Authorization' => "Bearer #{@token}" }
     
     assert_response :not_found
+  end
+
+  test 'should support pagination parameters for teams index' do
+    # Create multiple teams to test pagination
+    15.times do |i|
+      @user.teams.create!(name: "Team #{i}")
+    end
+
+    # Test with custom page and per_page
+    get api_v1_teams_path,
+      params: { page: 2, per_page: 5 },
+      headers: { 'Authorization' => "Bearer #{@token}" }
+    
+    assert_response :success
+    json = JSON.parse(response.body)
+    
+    # Verify pagination structure
+    assert json.has_key?('data')
+    assert json.has_key?('meta')
+    assert_equal 5, json['data'].length
+    
+    meta = json['meta']
+    assert_equal 2, meta['current_page']
+    assert_equal 5, meta['per_page']
+    assert_equal 15, meta['total_count']
+    assert_equal 3, meta['total_pages']
+    assert_equal 3, meta['next_page']
+    assert_equal 1, meta['prev_page']
   end
 end

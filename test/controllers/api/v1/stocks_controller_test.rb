@@ -22,12 +22,21 @@ class Api::V1::StocksControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     json = JSON.parse(response.body)
     
-    # Should return all stocks (not just user's stocks based on current controller implementation)
-    assert json.is_a?(Array)
-    assert json.length >= 2
+    # Should return paginated response with data and meta
+    assert json.has_key?('data')
+    assert json.has_key?('meta')
+    assert json['data'].is_a?(Array)
+    assert json['data'].length >= 2
+    
+    # Verify pagination meta information
+    meta = json['meta']
+    assert meta.has_key?('current_page')
+    assert meta.has_key?('per_page')
+    assert meta.has_key?('total_pages')
+    assert meta.has_key?('total_count')
     
     # Verify our stocks are included (names are normalized to uppercase)
-    stock_names = json.map { |s| s['name'] }
+    stock_names = json['data'].map { |s| s['name'] }
     assert_includes stock_names, 'APPLE STOCK'
     assert_includes stock_names, 'GOOGLE STOCK'
   end
@@ -179,5 +188,45 @@ class Api::V1::StocksControllerTest < ActionDispatch::IntegrationTest
     # Destroy without auth
     delete api_v1_stock_path(stock)
     assert_response :internal_server_error
+  end
+
+  test 'should support pagination parameters' do
+    # Create multiple stocks to test pagination
+    15.times do |i|
+      @user.stocks.create!(name: "Stock #{i}")
+    end
+
+    # Test with custom page and per_page
+    get api_v1_stocks_path,
+      params: { page: 2, per_page: 5 },
+      headers: { 'Authorization' => "Bearer #{@token}" }
+    
+    assert_response :success
+    json = JSON.parse(response.body)
+    
+    # Verify pagination structure
+    assert json.has_key?('data')
+    assert json.has_key?('meta')
+    assert_equal 5, json['data'].length
+    
+    meta = json['meta']
+    assert_equal 2, meta['current_page']
+    assert_equal 5, meta['per_page']
+    assert meta['total_count'] >= 15
+    assert meta['total_pages'] >= 3
+    assert_equal 3, meta['next_page']
+    assert_equal 1, meta['prev_page']
+  end
+
+  test 'should limit per_page to maximum of 100' do
+    get api_v1_stocks_path,
+      params: { per_page: 200 },
+      headers: { 'Authorization' => "Bearer #{@token}" }
+    
+    assert_response :success
+    json = JSON.parse(response.body)
+    
+    # Should cap at 100
+    assert_equal 100, json['meta']['per_page']
   end
 end

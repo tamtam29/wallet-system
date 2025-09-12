@@ -5,8 +5,23 @@ module Api
       before_action :set_user, only: [:show, :update, :destroy]
 
       def index
-        users = User.all
-        render json: users
+        page = params[:page]&.to_i || 1
+        per_page = params[:per_page]&.to_i || 10
+        per_page = [per_page, 100].min # Cap at 100 per page
+        
+        users = User.all.page(page).per(per_page)
+        
+        render json: {
+          data: users,
+          meta: {
+            current_page: users.current_page,
+            per_page: users.limit_value,
+            total_pages: users.total_pages,
+            total_count: users.total_count,
+            next_page: users.next_page,
+            prev_page: users.prev_page
+          }
+        }
       end
 
       def show

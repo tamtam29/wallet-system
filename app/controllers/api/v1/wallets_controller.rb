@@ -5,9 +5,9 @@ module Api
 
       def my_all_balances
         balances = {
-          user: current_user.wallet&.current_balance || 0,
-          teams: current_user.teams.includes(:wallet).map { |team| { id: team.id, name: team.name, balance: team.wallet&.current_balance || 0 } },
-          stocks: current_user.stocks.includes(:wallet).map { |stock| { id: stock.id, name: stock.name, balance: stock.wallet&.current_balance || 0 } }
+          user: { id: current_user.id, wallet_id: current_user.wallet&.id, name: current_user.name,  balance: current_user.wallet&.current_balance || 0 },
+          teams: current_user.teams.includes(:wallet).map { |team| { id: team.id, wallet_id: team.wallet&.id, name: team.name, balance: team.wallet&.current_balance || 0 } },
+          stocks: current_user.stocks.includes(:wallet).map { |stock| { id: stock.id, wallet_id: stock.wallet&.id, name: stock.name, balance: stock.wallet&.current_balance || 0 } }
         }
         render json: balances
       end
@@ -23,7 +23,7 @@ module Api
         
         wallet = current_user.wallet || current_user.create_wallet!
         WalletTransactionService.deposit(target_wallet: wallet, amount: params[:amount], description: params[:description])
-        render json: { balance: wallet.current_balance }
+        render json: { wallet: wallet }
       end
 
       def my_wallet_withdraw
@@ -33,14 +33,14 @@ module Api
         raise NotFoundError, 'Wallet not found' unless wallet
         
         WalletTransactionService.withdraw(source_wallet: wallet, amount: params[:amount], description: params[:description])
-        render json: { balance: wallet.current_balance }
+        render json: { wallet: wallet }
       end
 
       # My Team Wallet Operations
       def my_teams_wallet_balance
         team = find_user_team(params[:team_id])
         wallet = team.wallet
-        render json: { balance: wallet&.current_balance || 0 }
+        render json: { wallet: wallet }
       end
 
       def my_teams_wallet_deposit
@@ -49,7 +49,7 @@ module Api
         team = find_user_team(params[:team_id])
         wallet = team.wallet || team.create_wallet!
         WalletTransactionService.deposit(target_wallet: wallet, amount: params[:amount], description: params[:description])
-        render json: { balance: wallet.current_balance }
+        render json: { wallet: wallet }
       end
 
       def my_teams_wallet_withdraw
@@ -60,14 +60,14 @@ module Api
         raise NotFoundError, 'Team wallet not found' unless wallet
         
         WalletTransactionService.withdraw(source_wallet: wallet, amount: params[:amount], description: params[:description])
-        render json: { balance: wallet.current_balance }
+        render json: { wallet: wallet }
       end
 
       # My Stock Wallet Operations
       def my_stocks_wallet_balance
         stock = find_user_stock(params[:stock_id])
         wallet = stock.wallet
-        render json: { balance: wallet&.current_balance || 0 }
+        render json: { wallet: wallet }
       end
 
       def my_stocks_wallet_deposit
@@ -76,7 +76,7 @@ module Api
         stock = find_user_stock(params[:stock_id])
         wallet = stock.wallet || stock.create_wallet!
         WalletTransactionService.deposit(target_wallet: wallet, amount: params[:amount], description: params[:description])
-        render json: { balance: wallet.current_balance }
+        render json: { wallet: wallet }
       end
 
       def my_stocks_wallet_withdraw
@@ -87,7 +87,7 @@ module Api
         raise NotFoundError, 'Stock wallet not found' unless wallet
         
         WalletTransactionService.withdraw(source_wallet: wallet, amount: params[:amount], description: params[:description])
-        render json: { balance: wallet.current_balance }
+        render json: { wallet: wallet }
       end
 
       # Transfer between any wallets
@@ -96,7 +96,7 @@ module Api
         raise BadRequestError, 'Target wallet ID is required' unless params[:target_wallet_id].present?
         
         source_wallet = find_wallet_by_id(params[:source_wallet_id])
-        target_wallet = find_wallet_by_id(params[:target_wallet_id])
+        target_wallet = Wallet.find(params[:target_wallet_id])
         
         WalletTransactionService.transfer(
           source_wallet: source_wallet, 
@@ -105,8 +105,8 @@ module Api
           description: params[:description]
         )
         render json: { 
-          source_balance: source_wallet.current_balance, 
-          target_balance: target_wallet.current_balance 
+          source_balance: source_wallet, 
+          target_balance: target_wallet 
         }
       end
 
