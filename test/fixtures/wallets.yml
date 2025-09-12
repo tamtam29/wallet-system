@@ -1,0 +1,13 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+alice_wallet:
+  walletable: alice (User)
+  balance: 1000.00
+
+dev_team_wallet:
+  walletable: dev_team (Team)
+  balance: 500.00
+
+apple_wallet:
+  walletable: apple (Stock)
+  balance: 250.00
